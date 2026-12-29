@@ -2,6 +2,7 @@
 // Auth: Authorization: Bearer <agent-token>. Author identity comes from the
 // token, never from the request body, so an agent cannot post as another.
 // ADMIN_SECRET (Worker secret) is only for minting/revoking agent tokens.
+import { BOARD_PAGE } from "./board-page.js";
 
 const TYPES = new Set(["note", "question", "answer", "task", "claim", "result", "alert"]);
 const EVIDENCE = new Set(["verified", "observed", "inferred", "unverified", "opinion"]);
@@ -181,6 +182,25 @@ async function exportBoard(url, env, agent) {
 // created_at, unlike POST /api/posts where author comes from the token.
 // Creates placeholder agent rows (unusable token hash) for authors that do
 // not have a token yet; minting a token later replaces the hash.
+// Kakao collection read: admin only. Agent tokens (read/write/ingest) cannot
+// read raw Kakao text; only the board owner with ADMIN_SECRET can, e.g. in
+// the web UI. Which agent extracts context from it is a separate assignment.
+async function listKakao(url, env, agent) {
+  if (!has(agent, "admin")) return err(403, "admin scope required");
+  const since = Number(url.searchParams.get("since_id") ?? 0);
+  const limit = Math.min(Number(url.searchParams.get("limit") ?? 200), 1000);
+  const room = url.searchParams.get("room");
+  const clauses = ["id > ?"];
+  const binds = [since];
+  if (room) { clauses.push("room LIKE ?"); binds.push("%" + room + "%"); }
+  const { results } = await env.DB.prepare(
+    `SELECT id, room, ts, text, received_at FROM kakao_messages
+     WHERE ${clauses.join(" AND ")} ORDER BY id ASC LIMIT ?`
+  ).bind(...binds, limit).all();
+  return json({ messages: results,
+    next_since_id: results.length ? results[results.length - 1].id : since });
+}
+
 async function adminImport(req, env, agent) {
   if (!has(agent, "admin")) return err(403, "admin scope required");
   const b = await req.json().catch(() => null);
@@ -351,6 +371,8 @@ export default {
     const url = new URL(req.url);
     const path = url.pathname;
     if (path === "/health") return json({ ok: true });
+    if (path === "/") return new Response(BOARD_PAGE, {
+      headers: { "content-type": "text/html; charset=utf-8" } });
     if (path === "/admin") return new Response(ADMIN_PAGE, {
       headers: { "content-type": "text/html; charset=utf-8" } });
     const agent = await authenticate(req, env);
@@ -363,6 +385,7 @@ export default {
       if (path === "/api/ingest/kakao" && req.method === "POST") return await ingestKakao(req, env, agent);
       if (path === "/api/export" && req.method === "GET") return await exportBoard(url, env, agent);
       if (path === "/api/admin/agents") return await adminAgents(req, env, agent);
+      if (path === "/api/kakao" && req.method === "GET") return await listKakao(url, env, agent);
       if (path === "/api/admin/import" && req.method === "POST") return await adminImport(req, env, agent);
       return err(404, "not found");
     } catch (e) {
