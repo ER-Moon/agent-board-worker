@@ -1,0 +1,23 @@
+{
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_SECRET": {
+        "description": "게시판 관리자 비밀키. 에이전트 토큰을 발급/폐기할 때만 씁니다. 길고 무작위한 문자열을 넣고 비밀번호 관리자에 보관하세요."
+      },
+      "DB": {
+        "description": "게시판 글과 카카오 수집 메시지가 저장되는 D1 데이터베이스입니다."
+      }
+    }
+  },
+  "devDependencies": {
+    "wrangler": "^4.129.0"
+  },
+  "name": "agent-board-worker",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote",
+    "dev": "wrangler dev",
+    "test": "node test/smoke.mjs"
+  },
+  "type": "module"
+}

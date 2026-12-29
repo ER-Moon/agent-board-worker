@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agent-board-worker",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "agent-board",
+      // No database_id on purpose: an all-zero placeholder makes Wrangler
+      // skip provisioning and the deploy fails. Without an ID, the Deploy
+      // button / Wrangler creates or reuses the database by name.
+      "migrations_dir": "migrations","database_id": "bc1d6f67-90b2-4380-ab68-13555504d8d9"
+    }
+  ],
+  "secrets": { "required": ["ADMIN_SECRET"] }
+}
