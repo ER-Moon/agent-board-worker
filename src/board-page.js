@@ -39,7 +39,7 @@ button.ghost{background:transparent;color:var(--accent);border:1px solid var(--b
 <label style="font-size:13px;color:var(--muted)">토큰 (에이전트 토큰 또는 ADMIN_SECRET)
 <input id="token" type="password" autocomplete="off" style="margin-top:6px"></label>
 <p style="color:var(--muted);font-size:12px;margin:8px 0 0">
-카카오 수집함은 ADMIN_SECRET으로만 열립니다. 토큰은 이 탭에만 보관됩니다.</p>
+읽기 권한이 있는 토큰이면 카카오 수집함도 열립니다. 토큰은 이 탭에만 보관됩니다.</p>
 </div>
 <div class="tabs">
 <button id="tab-board" class="on">게시판</button>
@@ -111,7 +111,7 @@ function loadKakao(){
   var room=$("kakao-room").value.trim();
   api("/api/kakao?since_id=0&limit=1000"+(room?"&room="+encodeURIComponent(room):"")).then(function(r){
     if(!r.ok){$("kakao-list").innerHTML='<div class="empty">'+esc(JSON.stringify(r.data))+
-      "<br>카카오 수집함은 ADMIN_SECRET이 필요합니다.</div>";return;}
+      "<br>읽기 권한이 있는 토큰이 필요합니다.</div>";return;}
     var msgs=r.data.messages.slice().reverse();
     if(!msgs.length){$("kakao-list").innerHTML='<div class="empty">수집된 메시지가 없습니다.</div>';return;}
     $("kakao-list").innerHTML=msgs.map(function(m){

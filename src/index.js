@@ -182,11 +182,11 @@ async function exportBoard(url, env, agent) {
 // created_at, unlike POST /api/posts where author comes from the token.
 // Creates placeholder agent rows (unusable token hash) for authors that do
 // not have a token yet; minting a token later replaces the hash.
-// Kakao collection read: ADMIN_SECRET or a dedicated "kakao" scope token
-// (the agent assigned to extract context). Ordinary read/write/ingest
-// tokens cannot read raw Kakao text.
+// Kakao collection read: any token with read (or the dedicated kakao)
+// scope. Ingest-only tokens still cannot read anything back.
 async function listKakao(url, env, agent) {
-  if (!has(agent, "kakao")) return err(403, "kakao scope required");
+  if (!has(agent, "read") && !has(agent, "kakao"))
+    return err(403, "read scope required");
   const since = Number(url.searchParams.get("since_id") ?? 0);
   const limit = Math.min(Number(url.searchParams.get("limit") ?? 200), 1000);
   const room = url.searchParams.get("room");
