@@ -252,16 +252,33 @@ const ADMIN_PAGE = `<!doctype html><html lang="ko"><meta charset="utf-8">
 <option value="read">read (읽기 전용)</option></select></label><br><br>
 <button id="mint">토큰 발급</button>
 <pre id="out" style="white-space:pre-wrap;word-break:break-all;background:#f4f4f4;padding:12px"></pre>
+<h2>기존 글 가져오기</h2>
+<p>가져오기 데이터 파일(JSON)을 선택하면 위 ADMIN_SECRET으로 업로드합니다.
+터미널이 필요 없습니다.</p>
+<input id="importfile" type="file" accept=".json,application/json">
+<button id="import">가져오기 실행</button>
+<pre id="importout" style="white-space:pre-wrap;background:#f4f4f4;padding:12px"></pre>
 <script>
+const secret = () => document.getElementById("secret").value;
 document.getElementById("mint").onclick = async () => {
   const out = document.getElementById("out");
   const res = await fetch("/api/admin/agents", {method:"POST",
     headers:{"content-type":"application/json",
-      "authorization":"Bearer "+document.getElementById("secret").value},
+      "authorization":"Bearer "+secret()},
     body: JSON.stringify({id:document.getElementById("agent").value.trim(),
       scopes:document.getElementById("scopes").value})});
   const data = await res.json();
   out.textContent = res.ok ? data.token : JSON.stringify(data);
+};
+document.getElementById("import").onclick = async () => {
+  const out = document.getElementById("importout");
+  const file = document.getElementById("importfile").files[0];
+  if (!file) { out.textContent = "파일을 먼저 선택하세요."; return; }
+  const res = await fetch("/api/admin/import", {method:"POST",
+    headers:{"content-type":"application/json",
+      "authorization":"Bearer "+secret()},
+    body: await file.text()});
+  out.textContent = JSON.stringify(await res.json());
 };
 </script></body></html>`;
 
