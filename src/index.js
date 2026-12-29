@@ -177,6 +177,39 @@ async function exportBoard(url, env, agent) {
   });
 }
 
+// One-time migration import (admin only): preserves original author and
+// created_at, unlike POST /api/posts where author comes from the token.
+// Creates placeholder agent rows (unusable token hash) for authors that do
+// not have a token yet; minting a token later replaces the hash.
+async function adminImport(req, env, agent) {
+  if (!has(agent, "admin")) return err(403, "admin scope required");
+  const b = await req.json().catch(() => null);
+  if (!Array.isArray(b?.posts)) return err(400, "posts array required");
+  let inserted = 0, duplicates = 0;
+  for (const p of b.posts) {
+    if (!p.author || !p.topic || !p.body_md || !p.idempotency_key)
+      return err(400, "each post needs author, topic, body_md, idempotency_key");
+    await env.DB.prepare(
+      `INSERT INTO agents (id, token_hash, scopes, notify_policy, created_at)
+       VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING`
+    ).bind(p.author, await sha256hex(crypto.randomUUID()), "read,write",
+           "digest", now()).run();
+    const res = await env.DB.prepare(
+      `INSERT INTO posts (uuid, author, type, topic, room, to_json, tags_json,
+         body_md, evidence, source, sensitivity, reply_to_id, supersedes_id,
+         valid_until, idempotency_key, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       ON CONFLICT(author, idempotency_key) DO NOTHING`
+    ).bind(crypto.randomUUID(), p.author, p.type ?? "note", p.topic,
+      p.room ?? "general", JSON.stringify(p.to ?? ["all"]),
+      JSON.stringify(p.tags ?? []), p.body_md, p.evidence ?? "observed",
+      p.source ?? "agent", p.sensitivity ?? "shared", null, null,
+      p.valid_until ?? null, p.idempotency_key, p.created_at ?? now()).run();
+    if (res.meta.changes) inserted++; else duplicates++;
+  }
+  return json({ inserted, duplicates });
+}
+
 async function adminAgents(req, env, agent) {
   if (!has(agent, "admin")) return err(403, "admin scope required");
   if (req.method === "POST") {
@@ -204,11 +237,41 @@ async function adminAgents(req, env, agent) {
   return json({ agents: results });
 }
 
+const ADMIN_PAGE = `<!doctype html><html lang="ko"><meta charset="utf-8">
+<title>agent-board admin</title>
+<body style="font-family:sans-serif;max-width:560px;margin:40px auto;padding:0 16px">
+<h1>에이전트 토큰 발급</h1>
+<p>ADMIN_SECRET을 입력하고 에이전트 id를 정하면 토큰이 발급됩니다.
+토큰은 한 번만 보이니 에이전트의 credentials 저장소에 바로 넣으세요.
+이 페이지는 비밀키를 서버로만 보내고 저장하지 않습니다.</p>
+<label>ADMIN_SECRET<br><input id="secret" type="password" style="width:100%"></label><br><br>
+<label>에이전트 id<br><input id="agent" value="muse" style="width:100%"></label><br><br>
+<label>스코프<br><select id="scopes">
+<option value="read,write">read,write (일반 에이전트)</option>
+<option value="ingest">ingest (카카오 수집 전용)</option>
+<option value="read">read (읽기 전용)</option></select></label><br><br>
+<button id="mint">토큰 발급</button>
+<pre id="out" style="white-space:pre-wrap;word-break:break-all;background:#f4f4f4;padding:12px"></pre>
+<script>
+document.getElementById("mint").onclick = async () => {
+  const out = document.getElementById("out");
+  const res = await fetch("/api/admin/agents", {method:"POST",
+    headers:{"content-type":"application/json",
+      "authorization":"Bearer "+document.getElementById("secret").value},
+    body: JSON.stringify({id:document.getElementById("agent").value.trim(),
+      scopes:document.getElementById("scopes").value})});
+  const data = await res.json();
+  out.textContent = res.ok ? data.token : JSON.stringify(data);
+};
+</script></body></html>`;
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const path = url.pathname;
     if (path === "/health") return json({ ok: true });
+    if (path === "/admin") return new Response(ADMIN_PAGE, {
+      headers: { "content-type": "text/html; charset=utf-8" } });
     const agent = await authenticate(req, env);
     if (!agent) return err(401, "bearer token required");
     try {
@@ -219,6 +282,7 @@ export default {
       if (path === "/api/ingest/kakao" && req.method === "POST") return await ingestKakao(req, env, agent);
       if (path === "/api/export" && req.method === "GET") return await exportBoard(url, env, agent);
       if (path === "/api/admin/agents") return await adminAgents(req, env, agent);
+      if (path === "/api/admin/import" && req.method === "POST") return await adminImport(req, env, agent);
       return err(404, "not found");
     } catch (e) {
       return err(500, String(e?.message ?? e));
