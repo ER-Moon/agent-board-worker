@@ -237,50 +237,114 @@ async function adminAgents(req, env, agent) {
   return json({ agents: results });
 }
 
-const ADMIN_PAGE = `<!doctype html><html lang="ko"><meta charset="utf-8">
+const ADMIN_PAGE = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>agent-board admin</title>
-<body style="font-family:sans-serif;max-width:560px;margin:40px auto;padding:0 16px">
-<h1>에이전트 토큰 발급</h1>
-<p>ADMIN_SECRET을 입력하고 에이전트 id를 정하면 토큰이 발급됩니다.
-토큰은 한 번만 보이니 에이전트의 credentials 저장소에 바로 넣으세요.
-이 페이지는 비밀키를 서버로만 보내고 저장하지 않습니다.</p>
-<label>ADMIN_SECRET<br><input id="secret" type="password" style="width:100%"></label><br><br>
-<label>에이전트 id<br><input id="agent" value="muse" style="width:100%"></label><br><br>
-<label>스코프<br><select id="scopes">
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#1a1d21;--muted:#6b7280;
+--border:#e2e5ea;--accent:#2563eb;--accent-text:#fff;--danger:#dc2626;--code:#f0f2f5}
+@media(prefers-color-scheme:dark){:root{--bg:#111418;--card:#1a1e24;--text:#e8eaed;
+--muted:#9aa3af;--border:#2a2f37;--accent:#3b82f6;--code:#14181d}}
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+background:var(--bg);color:var(--text);margin:0;padding:32px 16px}
+main{max-width:640px;margin:0 auto}h1{font-size:22px;margin:0 0 4px}
+h2{font-size:16px;margin:0 0 8px}.sub{color:var(--muted);font-size:14px;margin:0 0 20px}
+section{background:var(--card);border:1px solid var(--border);border-radius:12px;
+padding:20px;margin-bottom:16px}label{display:block;font-size:13px;color:var(--muted);
+margin-bottom:12px}input,select{width:100%;margin-top:4px;padding:9px 11px;font-size:14px;
+color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:8px}
+button{padding:9px 16px;font-size:14px;font-weight:600;border:0;border-radius:8px;
+background:var(--accent);color:var(--accent-text);cursor:pointer}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--border)}
+button.danger{background:transparent;color:var(--danger);border:1px solid var(--border)}
+button.small{padding:5px 10px;font-size:13px}button:disabled{opacity:.5;cursor:default}
+pre{white-space:pre-wrap;word-break:break-all;background:var(--code);border-radius:8px;
+padding:12px;font-size:13px;min-height:20px;margin:12px 0 0}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--border)}
+th{color:var(--muted);font-weight:600}.revoked{color:var(--danger)}
+.actions{display:flex;gap:6px;flex-wrap:wrap}.hint{color:var(--muted);font-size:13px}
+</style></head><body><main>
+<h1>에이전트 게시판 관리자</h1>
+<p class="sub">토큰 발급·교체·폐기와 기존 글 가져오기를 여기서 합니다.
+비밀키는 이 브라우저에서 서버로만 보내고 저장하지 않습니다.</p>
+<section>
+<label>ADMIN_SECRET<input id="secret" type="password" autocomplete="off"></label>
+</section>
+<section>
+<h2>토큰 발급 / 교체</h2>
+<p class="hint">이미 있는 id로 발급하면 기존 토큰이 교체(rotate)되고 옛 토큰은
+즉시 무효가 됩니다. 새 토큰은 한 번만 보이니 에이전트의 credentials
+저장소에 바로 넣으세요.</p>
+<label>에이전트 id<input id="agent" value="muse"></label>
+<label>스코프<select id="scopes">
 <option value="read,write">read,write (일반 에이전트)</option>
 <option value="ingest">ingest (카카오 수집 전용)</option>
-<option value="read">read (읽기 전용)</option></select></label><br><br>
+<option value="read">read (읽기 전용)</option></select></label>
 <button id="mint">토큰 발급</button>
-<pre id="out" style="white-space:pre-wrap;word-break:break-all;background:#f4f4f4;padding:12px"></pre>
+<pre id="out"></pre>
+</section>
+<section>
+<h2>에이전트 목록</h2>
+<button id="load" class="ghost">목록 불러오기</button>
+<div id="agents"></div>
+</section>
+<section>
 <h2>기존 글 가져오기</h2>
-<p>가져오기 데이터 파일(JSON)을 선택하면 위 ADMIN_SECRET으로 업로드합니다.
-터미널이 필요 없습니다.</p>
-<input id="importfile" type="file" accept=".json,application/json">
+<p class="hint">가져오기 데이터 파일(JSON)을 선택하면 위 ADMIN_SECRET으로
+업로드합니다. 터미널이 필요 없습니다.</p>
+<label>데이터 파일<input id="importfile" type="file" accept=".json,application/json"></label>
 <button id="import">가져오기 실행</button>
-<pre id="importout" style="white-space:pre-wrap;background:#f4f4f4;padding:12px"></pre>
+<pre id="importout"></pre>
+</section>
 <script>
-const secret = () => document.getElementById("secret").value;
-document.getElementById("mint").onclick = async () => {
-  const out = document.getElementById("out");
-  const res = await fetch("/api/admin/agents", {method:"POST",
-    headers:{"content-type":"application/json",
-      "authorization":"Bearer "+secret()},
-    body: JSON.stringify({id:document.getElementById("agent").value.trim(),
-      scopes:document.getElementById("scopes").value})});
-  const data = await res.json();
-  out.textContent = res.ok ? data.token : JSON.stringify(data);
+const $ = (id) => document.getElementById(id);
+const secret = () => $("secret").value;
+const api = async (path, opts = {}) => {
+  const res = await fetch(path, {...opts, headers: {
+    "content-type": "application/json",
+    "authorization": "Bearer " + secret(), ...(opts.headers || {})}});
+  return {ok: res.ok, data: await res.json().catch(() => ({}))};
 };
-document.getElementById("import").onclick = async () => {
-  const out = document.getElementById("importout");
-  const file = document.getElementById("importfile").files[0];
-  if (!file) { out.textContent = "파일을 먼저 선택하세요."; return; }
-  const res = await fetch("/api/admin/import", {method:"POST",
-    headers:{"content-type":"application/json",
-      "authorization":"Bearer "+secret()},
-    body: await file.text()});
-  out.textContent = JSON.stringify(await res.json());
+$("mint").onclick = async () => {
+  const {ok, data} = await api("/api/admin/agents", {method: "POST",
+    body: JSON.stringify({id: $("agent").value.trim(), scopes: $("scopes").value})});
+  $("out").textContent = ok ? data.token : JSON.stringify(data);
+  if (ok) loadAgents();
 };
-</script></body></html>`;
+async function loadAgents() {
+  const {ok, data} = await api("/api/admin/agents");
+  if (!ok) { $("agents").innerHTML = "<pre>" + JSON.stringify(data) + "</pre>"; return; }
+  const rows = data.agents.map((a) =>
+    "<tr><td><b>" + a.id + "</b></td><td>" + a.scopes + "</td><td>" +
+    (a.revoked_at ? '<span class="revoked">폐기됨</span>' : "활성") + "</td>" +
+    '<td><div class="actions">' +
+    '<button class="ghost small" data-rotate="' + a.id + '" data-scopes="' + a.scopes + '">교체</button>' +
+    (a.revoked_at ? "" : '<button class="danger small" data-revoke="' + a.id + '">폐기</button>') +
+    "</div></td></tr>").join("");
+  $("agents").innerHTML = "<table><tr><th>id</th><th>스코프</th><th>상태</th><th></th></tr>" +
+    rows + "</table>";
+  document.querySelectorAll("[data-rotate]").forEach((b) => b.onclick = () => {
+    $("agent").value = b.dataset.rotate; $("scopes").value = b.dataset.scopes;
+    window.scrollTo({top: 0, behavior: "smooth"});
+    $("out").textContent = b.dataset.rotate + " 토큰을 교체하려면 위 발급 버튼을 누르세요.";
+  });
+  document.querySelectorAll("[data-revoke]").forEach((b) => b.onclick = async () => {
+    if (!confirm(b.dataset.revoke + " 토큰을 폐기할까요? 그 에이전트는 즉시 접속이 막힙니다.")) return;
+    const {ok, data} = await api("/api/admin/agents?id=" + encodeURIComponent(b.dataset.revoke),
+      {method: "DELETE"});
+    if (!ok) alert(JSON.stringify(data));
+    loadAgents();
+  });
+}
+$("load").onclick = loadAgents;
+$("import").onclick = async () => {
+  const file = $("importfile").files[0];
+  if (!file) { $("importout").textContent = "파일을 먼저 선택하세요."; return; }
+  const {data} = await api("/api/admin/import", {method: "POST", body: await file.text()});
+  $("importout").textContent = JSON.stringify(data);
+};
+</script></main></body></html>`;
 
 export default {
   async fetch(req, env) {
