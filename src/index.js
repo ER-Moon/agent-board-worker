@@ -182,11 +182,11 @@ async function exportBoard(url, env, agent) {
 // created_at, unlike POST /api/posts where author comes from the token.
 // Creates placeholder agent rows (unusable token hash) for authors that do
 // not have a token yet; minting a token later replaces the hash.
-// Kakao collection read: admin only. Agent tokens (read/write/ingest) cannot
-// read raw Kakao text; only the board owner with ADMIN_SECRET can, e.g. in
-// the web UI. Which agent extracts context from it is a separate assignment.
+// Kakao collection read: ADMIN_SECRET or a dedicated "kakao" scope token
+// (the agent assigned to extract context). Ordinary read/write/ingest
+// tokens cannot read raw Kakao text.
 async function listKakao(url, env, agent) {
-  if (!has(agent, "admin")) return err(403, "admin scope required");
+  if (!has(agent, "kakao")) return err(403, "kakao scope required");
   const since = Number(url.searchParams.get("since_id") ?? 0);
   const limit = Math.min(Number(url.searchParams.get("limit") ?? 200), 1000);
   const room = url.searchParams.get("room");
@@ -300,6 +300,7 @@ th{color:var(--muted);font-weight:600}.revoked{color:var(--danger)}
 <label>스코프<select id="scopes">
 <option value="read,write">read,write (일반 에이전트)</option>
 <option value="ingest">ingest (카카오 수집 전용)</option>
+<option value="kakao">kakao (카카오 수집함 읽기 전용)</option>
 <option value="read">read (읽기 전용)</option></select></label>
 <button id="mint">토큰 발급</button>
 <pre id="out"></pre>
